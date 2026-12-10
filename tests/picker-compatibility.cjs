@@ -1,0 +1,18 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const context={window:{BS:{util:{sum:(xs,fn)=>xs.reduce((n,x)=>n+fn(x),0)},db:{}}}};
+vm.runInNewContext(fs.readFileSync('js/ai/advisor.js','utf8'),context);
+const ad=context.window.BS.advisor;
+const cpu={name:'CPU',specs:{socket:'AM4',tdp:65,igpu:false}};
+const board=socket=>({specs:{socket,ramType:'DDR4',ramSlots:2,maxRam:64,formFactor:'ATX'}});
+assert.equal(ad.canPick({},'cpu',cpu),true);
+assert.equal(ad.canPick({cpu},'motherboard',board('AM5')),false);
+assert.equal(ad.canPick({cpu},'motherboard',board('AM4')),true);
+assert.equal(ad.canPick({motherboard:board('AM5')},'cpu',cpu),false);
+assert.equal(ad.canPick({cpu,motherboard:board('AM5')},'motherboard',board('AM4')),true);
+const ram={specs:{type:'DDR5',capacity:32,modules:2}};
+assert.equal(ad.canPick({motherboard:board('AM4')},'ram',ram),false);
+assert.equal(ad.canPick({ram},'motherboard',board('AM4')),false);
+const build={cpu,motherboard:board('AM5')};const before=JSON.stringify(build);
+assert.equal(ad.canPick(build,'monitor',{specs:{}}),true);
+assert.equal(JSON.stringify(build),before);
+console.log('PASS picker: partial builds, sockets both directions, replacement, RAM both directions, unrelated conflicts, no mutation');

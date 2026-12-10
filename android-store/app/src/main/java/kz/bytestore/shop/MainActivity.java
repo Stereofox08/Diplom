@@ -2476,12 +2476,6 @@ public final class MainActivity extends Activity {
     box.setPadding(dp(this, 16), 0, dp(this, 16), 0);
     EditText search = field(this, "Поиск по названию", android.text.InputType.TYPE_CLASS_TEXT);
     add(box, search);
-    CheckBox compatible = new CheckBox(this);
-    compatible.setText("Только совместимые с выбранными");
-    compatible.setTextColor(TEXT);
-    compatible.setTypeface(font(this, 500));
-    compatible.setTextSize(13);
-    add(box, compatible);
     Spinner order =
         spinner(
             box,
@@ -2542,14 +2536,7 @@ public final class MainActivity extends Activity {
             if (!p.optString("name")
                 .toLowerCase(java.util.Locale.ROOT)
                 .contains(search.getText().toString().toLowerCase(java.util.Locale.ROOT))) continue;
-            Map<String, JSONObject> trial = new LinkedHashMap<>(current);
-            trial.put(slot, p);
-            // A CPU without a GPU is a valid intermediate choice. Other errors remain visible.
-            BuildRules.Check after = BuildRules.check(trial);
-            List<String> introduced = new ArrayList<>(after.errors);
-
-            introduced.remove("У процессора нет встроенной графики — нужна видеокарта");
-            if (compatible.isChecked() && !introduced.isEmpty()) continue;
+            if (!BuildRules.canPick(current, slot, p)) continue;
             visible.add(p);
           }
           visible.sort(
@@ -2560,10 +2547,6 @@ public final class MainActivity extends Activity {
                           ? Long.compare(b.optLong("price"), a.optLong("price"))
                           : Long.compare(a.optLong("price"), b.optLong("price")));
           for (JSONObject p : visible) {
-            Map<String, JSONObject> trial = new LinkedHashMap<>(current);
-            trial.put(slot, p);
-            List<String> issues = new ArrayList<>(BuildRules.check(trial).errors);
-            issues.remove("У процессора нет встроенной графики — нужна видеокарта");
             JSONArray keys = p.optJSONArray("key");
             StringBuilder details = new StringBuilder();
             if (keys != null)
@@ -2577,12 +2560,11 @@ public final class MainActivity extends Activity {
                     + money(p.optLong("price"))
                     + " · В наличии: "
                     + p.optInt("stock")
-                    + (details.length() > 0 ? "\n" + details : "")
-                    + (!issues.isEmpty() ? "\nЕсть несовместимость" : ""));
+                    + (details.length() > 0 ? "\n" + details : ""));
           }
           rows.notifyDataSetChanged();
           if (visible.isEmpty())
-            search.setError("Нет подходящих товаров. Измените поиск или фильтр.");
+            search.setError("Нет подходящих товаров. Измените поиск или выбранные комплектующие.");
           else search.setError(null);
         };
     search.addTextChangedListener(
@@ -2595,7 +2577,6 @@ public final class MainActivity extends Activity {
 
           public void afterTextChanged(Editable e) {}
         });
-    compatible.setOnCheckedChangeListener((v, c) -> update.run());
     order.setOnItemSelectedListener(
         new android.widget.AdapterView.OnItemSelectedListener() {
           public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
@@ -2607,6 +2588,10 @@ public final class MainActivity extends Activity {
     list.setOnItemClickListener(
         (parent, v, position, id) -> {
           Map<String, JSONObject> current = manualBuild();
+          if (!BuildRules.canPick(current, slot, visible.get(position))) {
+            update.run();
+            return;
+          }
           current.put(slot, visible.get(position));
           saveBuild(current);
           dialog.dismiss();

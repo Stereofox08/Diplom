@@ -5,6 +5,25 @@ import org.json.*;
 
 /** Native counterpart of advisor.js compatibility rules. Drafts store IDs, never prices. */
 final class BuildRules {
+  static boolean canPick(Map<String, JSONObject> build, String slot, JSONObject product) {
+    Map<String, JSONObject> base = new LinkedHashMap<>(build);
+    base.remove(slot);
+    List<String> previous = check(base).errors;
+    base.put(slot, product);
+    JSONObject mb = base.get("motherboard"), drive = base.get("storage");
+    JSONObject cooling = base.get("cooler"), enclosure = base.get("case");
+    if ((slot.equals("storage") || slot.equals("motherboard")) && mb != null && drive != null
+        && specs(drive).optString("formFactor").startsWith("M.2") && specs(mb).optInt("m2") < 1) return false;
+    if ((slot.equals("cooler") || slot.equals("case")) && cooling != null && enclosure != null
+        && specs(cooling).optString("type").equals("air")
+        && specs(cooling).optDouble("height", 0) > specs(enclosure).optDouble("maxCoolerHeight", 0)) return false;
+    for (String error : check(base).errors) {
+      if (!error.equals("У процессора нет встроенной графики — нужна видеокарта")
+          && !previous.contains(error)) return false;
+    }
+    return true;
+  }
+
   static final String[] SLOTS = {
     "cpu",
     "motherboard",

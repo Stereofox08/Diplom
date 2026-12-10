@@ -900,6 +900,23 @@
   };
   ad.isExtraSlot = function (slot) { return !!ad.extraMeta(slot); };
   /** Кандидаты для пикера: для периферии фильтруем по типу устройства. */
+  ad.canPick = function (build, slot, product) {
+    var base = Object.assign({}, build);
+    delete base[slot];
+    if (slot === 'case') delete base.pcCase;
+    var previous = ad.checkCompatibility(base).errors.map(function (e) { return e.text; });
+    var trial = Object.assign({}, base);
+    trial[slot] = product;
+    var mb = trial.motherboard, drive = trial.storage, cooling = trial.cooler, enclosure = trial['case'] || trial.pcCase;
+    if ((slot === 'storage' || slot === 'motherboard') && mb && drive &&
+        /^M\.2/.test(drive.specs.formFactor) && mb.specs.m2 < 1) return false;
+    if ((slot === 'cooler' || slot === 'case') && cooling && enclosure &&
+        cooling.specs.type === 'air' && cooling.specs.height > enclosure.specs.maxCoolerHeight) return false;
+    return ad.checkCompatibility(trial).errors.every(function (e) {
+      return e.text === 'У процессора нет встроенной графики — нужна дискретная видеокарта.' ||
+        previous.indexOf(e.text) !== -1;
+    });
+  };
   ad.pickerCandidates = function (slot, categoryId) {
     var list = candidates(categoryId);
     if (slot === 'keyboard' || slot === 'mouse' || slot === 'headset') {

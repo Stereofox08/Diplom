@@ -354,7 +354,7 @@
       var self = this;
       var meta = ad.slotMeta(slot) || ad.extraMeta(slot);
       if (!meta) return;
-      var products = ad.pickerCandidates(slot, meta.categoryId);
+      var products = ad.pickerCandidates(slot, meta.categoryId).filter(function (p) { return ad.canPick(ui.manual, slot, p); });
       var best = products.slice().sort(function (a, b) {
         return ad.valueRatio(b, 1) - ad.valueRatio(a, 1);
       })[0];
@@ -374,22 +374,24 @@
           if (slot === 'keyboard' || slot === 'mouse' || slot === 'headset') {
             return (product.specs && product.specs.kind) === slot;
           }
-          return true;
+          return products.some(function (p) { return p.id === product.id; }) && ad.canPick(ui.manual, slot, product);
         });
+        rows = rows.filter(function (p) { return products.some(function (item) { return item.id === p.id; }) && ad.canPick(ui.manual, slot, p); });
         list.innerHTML = self.pickerRows(rows, best);
       }, 200));
       instance.el.addEventListener('click', function (e) {
         var row = e.target.closest('[data-pick]');
         if (!row) return;
         var product = db.product(row.getAttribute('data-pick'));
-        if (!product) return;
+        if (!product || !ad.pickerCandidates(slot, meta.categoryId).some(function (p) { return p.id === product.id; }) || !ad.canPick(ui.manual, slot, product)) {
+          L.toast('Этот компонент больше не подходит сборке. Откройте список заново.', 'warn');
+          return;
+        }
         ui.manual[slot] = product;
         self.saveManual();
         instance.close();
         self.renderManual();
-        var check = ad.checkCompatibility(ui.manual);
-        if (check.errors.length) L.toast('Добавлено с замечанием: ' + check.errors[0].text, 'warn');
-        else L.toastOk(product.name + ' — добавлено в сборку');
+        L.toastOk(product.name + ' — добавлено в сборку');
       });
     },
 
