@@ -16,3 +16,10 @@ const build={cpu,motherboard:board('AM5')};const before=JSON.stringify(build);
 assert.equal(ad.canPick(build,'monitor',{specs:{}}),true);
 assert.equal(JSON.stringify(build),before);
 console.log('PASS picker: partial builds, sockets both directions, replacement, RAM both directions, unrelated conflicts, no mutation');
+
+const enclosure={specs:{maxCoolerHeight:150,formFactors:['ATX'],maxGpuLength:250}};
+assert.equal(ad.canPick({case:enclosure},'cooler',{specs:{type:'air',height:160}}),false);
+assert.equal(ad.canPick({case:enclosure},'gpu',{specs:{length:300}}),false);
+assert.equal(ad.canPick({motherboard:{specs:{m2:0}}},'storage',{specs:{formFactor:'M.2 2280'}}),false);
+assert.equal(ad.canPick({cpu},'psu',{specs:{wattage:50}}),false);
+console.log('PASS picker: cooler height, GPU dimensions, storage connector, insufficient power');

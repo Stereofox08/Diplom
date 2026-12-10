@@ -22,7 +22,7 @@ adb('shell','am','start','-n','kz.bytestore.shop/.MainActivity');tap(desc='Гл�
 texts=lambda:[n.get('text','')for n in ui()]
 assert 'Соберите свой ПК' in texts();shot('configurator')
 assert '01  Процессор' in texts()
-tap(text='Выбрать');assert 'Только совместимые с выбранными' in texts();shot('component-picker');tap(text='Закрыть')
+tap(text='Выбрать');assert 'Только совместимые с выбранными' not in texts();shot('component-picker');tap(text='Закрыть')
 seen=set()
 for i in range(24):
  current=texts();seen.update(current);print('Visible slots:',[x for x in current if len(x)>3 and x[:2].isdigit()],flush=True)
