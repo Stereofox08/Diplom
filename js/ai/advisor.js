@@ -432,10 +432,10 @@
                 (weights.motherboard * board.specs.score + weights.ram * ram.specs.score +
                  weights.storage * disk.specs.score) * 0.6 -
                 Math.max(0, target.minGpuScore - gpuScore) * 0.7 - check.warnings.length * 3;
-              if (prefs.targetFps && gamesCatalog[prefs.gameIndex]) {
+              if (prefs.targetFps && chatCatalog[prefs.gameIndex]) {
                 var cacheKey = [cpu.id, gpu && gpu.id, ram.id].join('/');
                 if (!fpsCache.has(cacheKey)) {
-                  var forecast = ad.performance(build,prefs.resolution);
+                  var forecast = ad.performance(build,prefs.resolution,true);
                   var predicted = forecast && forecast.games[prefs.gameIndex];
                   fpsCache.set(cacheKey,predicted ? predicted.low : 0);
                 }
@@ -620,7 +620,7 @@
     ['Hogwarts Legacy','Ультра',1,[.98,.70,.38],36,1.4],
     ['Far Cry 6','Ультра',2,[1.31,.94,.47],51,1.37]
   ];
-  ad.performance = function (build, resolution) {
+  ad.performance = function (build, resolution, forChat) {
     var cpu = build.cpu && build.cpu.specs, gpu = build.gpu && build.gpu.specs;
     var memory = build.ram && build.ram.specs;
     if (!cpu || !memory || (!gpu && !cpu.igpu)) return null;
@@ -631,7 +631,7 @@
     var profile = gpu && gameProfiles[build.gpu.id];
     var games = [];
     if (profile && ram >= 16) {
-      gamesCatalog.forEach(function (entry) {
+      (forChat ? chatCatalog : gamesCatalog).forEach(function (entry) {
         var limit = profile[entry[2]] * entry[3][tier];
         if (tier === 2 && vram <= 8 && entry[2] !== 0) limit *= .82;
         var cap = entry[6] || Infinity;
@@ -962,6 +962,31 @@
     }
     return list;
   };
+  // При замене исключаем старую деталь. Отсутствие видеокарты пока допустимо.
+  ad.canInstall = function (build,slot,product) {
+    if (!product || product.stock <= 0 || (product.status && product.status !== 'active')) return false;
+    if (ad.isExtraSlot(slot)) return true;
+    var trial = Object.assign({},build,{[slot]:product});
+    var cpu = trial.cpu, cooler = trial.cooler, box = trial.pcCase, psu = trial.psu;
+    if (ad.checkCompatibility(trial).errors.some(function (e) {
+      return e.slot !== 'gpu' || !!trial.gpu;
+    })) return false;
+    if (cooler && box && cooler.specs.type === 'air' && cooler.specs.height > box.specs.maxCoolerHeight) return false;
+    if (cpu && cooler && cooler.specs.tdpRating < cpu.specs.tdp) return false;
+    if (psu && box && psu.specs.formFactor !== box.specs.psuFormFactor) return false;
+    if (psu && trial.gpu && psu.specs.wattage < trial.gpu.specs.recommendedPsu) return false;
+    // Даже до выбора платы у процессора, памяти и корпуса должна быть общая платформа.
+    var boards = trial.motherboard ? [trial.motherboard] : candidates('motherboard');
+    return boards.some(function (p) {
+      var b = p.specs, ram = trial.ram && trial.ram.specs;
+      return (!cpu || cpu.specs.socket === b.socket) &&
+        (!ram || (ram.type === b.ramType && ram.modules <= b.ramSlots && ram.capacity <= b.maxRam)) &&
+        (!cooler || (cooler.specs.sockets || []).includes(b.socket)) &&
+        (!box || (box.specs.formFactors || []).includes(b.formFactor)) &&
+        (!trial.storage || !/M\.2/i.test(trial.storage.specs.formFactor) || b.m2 > 0);
+    });
+  };
+
   /**
    * Поиск товаров, упомянутых в тексте (для карточек и переноса в конфигуратор).
    * Сначала пытаемся найти id товара, затем — наиболее длинное совпадение названия.
@@ -969,40 +994,31 @@
    */
   ad.productsFromText = function (text, limit) {
     var norm = U.norm(text);
-    var found = [];
-    db.productsAll().forEach(function (product) {
-      var position = -1, length = 0;
-      var idIndex = norm.indexOf(U.norm(product.id));
-      if (idIndex !== -1 && product.id.length > 5) {
-        position = idIndex;
-        length = product.id.length;
-      }
-      var shortName = U.norm(product.name.replace(
-        /^(Процессор|Видеокарта|Материнская плата|Оперативная память|Кулер|СЖО|Блок питания|Корпус|SSD|Жёсткий диск|Монитор|Клавиатура|Мышь|Гарнитура)\s+/i, ''));
-      var words = shortName.split(' ');
-      for (var len = Math.min(words.length, 7); len >= 2; len--) {
-        var phrase = words.slice(0, len).join(' ');
-        var index = norm.indexOf(phrase);
-        if (index === -1) continue;
-        /* Более длинное совпадение = более точное название товара */
-        if (position === -1 || index < position || (index === position && len > length)) {
-          position = index;
-          length = phrase.length;
-        }
-        break;
-      }
-      if (position !== -1) found.push({ product: product, at: position, len: length });
-    });
-    found.sort(function (a, b) { return (a.at - b.at) || (b.len - a.len); });
-    var result = found.map(function (row) { return row.product; });
-    return limit ? result.slice(0, limit) : result;
+    var ids = Array.from(norm.matchAll(/\[\s*id\s*:\s*([a-z0-9_-]+)\s*\]/gi),function (m) {return m[1];});
+    var result = ids.length ? db.productsByIds(Array.from(new Set(ids))) :
+      db.productsAll().filter(function (p) {
+        return norm.includes(U.norm(p.name));
+      }).sort(function (a,b) {return b.name.length-a.name.length;}).filter(function (p,i,all) {
+        return !all.slice(0,i).some(function (q) { return q.name.startsWith(p.name); });
+      });
+    return limit ? result.slice(0,limit) : result;
   };
+
+  ad.chatBundle = function (products) {
+    var mapped = ad.buildFromProducts(products);
+    return !mapped.skipped.length && mapped.compatible && ad.buildIsComplete(mapped.full) &&
+      mapped.full.cooler && products.every(function (p) {return db.inStock(p);}) ? mapped : null;
+  };
+  ad.cleanChat = function (text) {
+    return String(text).replace(/\[\s*id\s*:[^\]\n]*(?:\]|$)\s*/gi,'');
+  };
+
   /** Офлайн-ответ бота: работает без ключа ИИ и без интернета. */
   function chatPrefs(text, prior) {
     var prefs = Object.assign({brandPref:'any',cooler:'auto',purpose:'universal'},prior);
     var t = U.norm(text), purpose = ad.guessPurpose(t);
     var fpsMatch = t.match(/(\d{1,4})\s*(?:fps|фпс)/);
-    var index = gameAliases.findIndex(function (re) { return re.test(t); });
+    var index = chatGame(t);
     if (index >= 0) prefs.gameIndex = index;
     if (fpsMatch) prefs.targetFps = Number(fpsMatch[1]);
     var budget = ad.extractBudget(t.replace(/\d+\s*(?:fps|фпс)/g,' '));
@@ -1021,7 +1037,7 @@
       prefs.minBudget = 0;
       prefs.unlimited = true;
     }
-    if (prefs.targetFps && prefs.gameIndex >= 0) purpose = 'gaming';
+    if (prefs.gameIndex >= 0) purpose = 'gaming';
     if (purpose !== 'universal' || /универсал/.test(t)) prefs.purpose = purpose;
     if (/(?:^|\D)[24]\s*[kк](?![kк])|2160|1440|1080|uhd|qhd|full hd|fhd/.test(t)) prefs.fixedResolution = ad.guessResolution(t);
     prefs.resolution = prefs.fixedResolution || (prefs.targetFps ? (prior && prior.resolution || '1080p') : ad.guessResolution('',prefs.budget));
@@ -1220,12 +1236,12 @@
         var ceiling = ad.budgetCeiling();
         var buildLines = ['**' + U.money(built.total) + '**' + (prefs.unlimited ? '' : ' из ' + U.money(budget)) + ' · ' +
           (purposeMeta.label || 'Универсальный ПК') + ', ' + resolution + '.'];
-        if (prefs.targetFps && prefs.gameIndex >= 0) {
-          var perf = ad.performance(built.build,resolution);
+        if (prefs.gameIndex >= 0) {
+          var perf = ad.performance(built.build,resolution,true);
           var prediction = perf && perf.games[prefs.gameIndex];
           if (prediction) buildLines.unshift('**' + prediction.name + '** · ' + resolution + ' · ' + prediction.setting +
-            '. Оценка ' + prediction.low + '–' + prediction.high + ' FPS. ' +
-            (prediction.low >= prefs.targetFps ? 'Выбрал экономичный вариант под цель ' + prefs.targetFps + ' FPS. Возможны просадки.' :
+            (prefs.gameIndex >= gamesCatalog.length ? '. Примерная оценка по похожим играм ' : '. Оценка ') + prediction.low + '–' + prediction.high + ' FPS. ' +
+            (!prefs.targetFps ? 'Фактическая частота кадров зависит от сцены.' : prediction.low >= prefs.targetFps ? 'Выбрал экономичный вариант под цель ' + prefs.targetFps + ' FPS. Возможны просадки.' :
               'Нижняя граница ниже цели ' + prefs.targetFps + ' FPS. Попробуйте снизить настройки.'));
         }
         if (budget > ceiling) buildLines.push('Даже самые дорогие детали и периферия по одной позиции из каждой категории стоят в сумме ' + U.money(ceiling) + '.');
@@ -1292,6 +1308,56 @@
   var gameAliases = [/cs\s*2|кс\s*2|counter.strike/, /киберпанк|cyberpunk/, /форза|forza/,
     /гта|gta/, /дот[аеуы]|dota/, /пабг|пубг|pubg/, /форта?найт|fortnite/, /валорант|valorant/,
     /рдр|rdr|red dead/, /ведьмак|witcher/, /хогвартс|hogwarts/, /фар край|far cry/];
+
+  // Отдельные профили для чата. Последние поля — индекс похожей нагрузки и
+  // поправка к оценке. Это экстраполяция, а не результаты замеров.
+  var chatGames = [
+    ['Minecraft Java',/minecraft|майнкрафт|майн(?:а|е|у)?(?:\s|$)/,4,.86,'Без шейдеров'],
+    ['Roblox',/roblox|роблокс/,7,.65,'Высокие',240],
+    ['Rust',/(?:^|\s)(?:rust|раст[аеу]?)(?:\s|$|[?!,])/,5,.74],
+    ['Apex Legends',/apex|апекс/,5,1.19,'Высокие',300],
+    ['Call of Duty: Warzone',/warzone|варзон|вар зон|ворзон|варзун/,5,.77],
+    ['Escape from Tarkov',/tarkov|тарков|\beft\b/,5,.63],
+    ['League of Legends',/league of legends|лига легенд|лигу легенд|\blol\b|(?:^|\s)лол(?:\s|$)/,4,1.16],
+    ['Overwatch 2',/overwatch|овервотч|оверватч|овервач/,0,1.32],
+    ['Rainbow Six Siege',/rainbow six|радуг[ауе]|рейнбоу|рейнбов|\br6s?\b/,0,1.51],
+    ['World of Tanks / Мир танков',/world of tanks|мир[ае]? танков|танк[иах]|\bwot\b/,2,1.45],
+    ['War Thunder',/war thunder|вар тандер|вартандер/,2,1.44],
+    ['World of Warcraft',/world of warcraft|варкрафт|\bwow\b/,0,.78],
+    ['Genshin Impact',/genshin|геншин/,2,1.21,'Высокие',60],
+    ['Elden Ring',/elden ring|элден|элдэн/,8,.92,'Высокие',60],
+    ['Baldur’s Gate 3',/baldur|балдур|\bbg\s*3\b/,8,1.06],
+    ['S.T.A.L.K.E.R. 2',/s\.?t\.?a\.?l\.?k\.?e\.?r|сталкер/,1,.76],
+    ['The Last of Us Part I',/the last of us|ласт оф ас|одни из нас|\btlou\b/,1,1.02],
+    ['God of War',/god of war|год оф вар|бог войны/,8,1.03],
+    ['Alan Wake 2',/alan wake|алан[а]? (?:вейк|уэйк)/,1,.71],
+    ['Black Myth: Wukong',/wukong|вукун|вуконг|black myth/,1,.84],
+    ['Helldivers 2',/helldivers|хелл?дайвер/,8,.79],
+    ['Battlefield 2042',/battlefield\s*2042|батлфилд\s*2042|bf\s*2042/,5,.83],
+    ['Battlefield 6',/battlefield\s*6|батлфилд\s*6|bf\s*6\b/,5,.72],
+    ['Forza Motorsport',/forza motorsport|форза моторспорт/,2,.71],
+    ['Need for Speed Unbound',/nfs\s*unbound|need for speed unbound|нфс анбаунд/,2,.94],
+    ['Euro Truck Simulator 2',/euro truck|евро трак|етс\s*2|ets\s*2/,3,.96],
+    ['The Sims 4',/sims\s*4|симс/,3,1.18],
+    ['Terraria',/terraria|террари/,4,1,'Стандартные',60],
+    ['Palworld',/palworld|палворлд/,8,.82],
+    ['Path of Exile 2',/path of exile\s*2|poe\s*2|пое\s*2/,8,.88],
+    ['Diablo IV',/diablo\s*(?:iv|4)|диабло\s*4/,2,1.08],
+    ['Marvel Rivals',/marvel rivals|марвел райвалс/,5,.68],
+    ['DayZ',/day\s*z|дейз|дайз/,5,.94],
+    ['Dead by Daylight',/dead by daylight|дбд|\bdbd\b/,2,1.04,'Высокие',120],
+    ['GTA V Enhanced',/gta\s*(?:5|v)?\s*enhanced|гта\s*5?\s*энханс/,8,.93],
+    ['Dying Light 2',/dying light\s*2|даинг лайт\s*2/,8,.91]
+  ];
+  var chatCatalog = gamesCatalog.concat(chatGames.map(function (game) {
+    var base = gamesCatalog[game[2]], k = game[3];
+    return [game[0],game[4] || 'Высокие',base[2],base[3].map(function (v) {return v*k;}),
+      base[4]*k,base[5]*k,game[5]];
+  }));
+  function chatGame(t) {
+    var extra = chatGames.findIndex(function (g) { return g[1].test(t); });
+    return extra < 0 ? gameAliases.findIndex(function (re) { return re.test(t); }) : gamesCatalog.length+extra;
+  }
 
   function pcReply(t,prev,game) {
     function reply(content, context, products) { return {content:content,context:context,products:products || []}; }
@@ -1367,18 +1433,18 @@
     var context = Object.assign({},manual ? U.storage.get('cfg-prefs',{}) : prev,{forecast:true});
     if (resolution) context.resolution = ad.guessResolution(t);
     var res = context.resolution || '1080p';
-    var report = ad.performance(build,res);
+    var report = ad.performance(build,res,true);
     if (!report) return reply('Для оценки нужны совместимые процессор, графика и оперативная память. Добавьте недостающие детали в [конфигураторе](configurator.html).',context);
     if (task >= 0) return reply(report.tasks[task].join(' — '),context);
     if (!report.games.length) return reply(report.reason,context);
     if (game < 0 && !resolution && /(?:фпс|fps)\s+в\s+|(?:потянет|пойдёт)\s+(?:ли\s+)?(?:игру\s+)?[a-z]/.test(t))
       return reply('Для этой игры у меня пока нет профиля FPS. Есть оценки для ' + report.games.map(function(g){ return g.name; }).join(', ') + '.',context);
-    if (game < 0 && resolution && prev && prev.forecast) game = prev.game;
+    if (game < 0 && prev) game = prev.forecast ? prev.game : prev.gameIndex;
     context.game = game;
-    var games = game >= 0 ? [report.games[game]] : report.games.slice(0,3);
+    var games = report.games[game] ? [report.games[game]] : report.games.slice(0,3);
     return reply(label + ' при **' + res + '** без трассировки лучей ориентировочно:\n' +
       games.map(function (g) { return g.name + ' (' + g.setting + ') — **' + g.low + '–' + g.high + ' FPS**'; }).join('\n') +
-      '\nЭто расчётная оценка. Реальный FPS зависит от сцены и версии игры.',context);
+      (game >= gamesCatalog.length ? '\nПриблизительная оценка по похожим играм. Реальный FPS зависит от сцены и версии игры.' : '\nЭто расчётная оценка. Реальный FPS зависит от сцены и версии игры.'),context);
   }
 
   /**
@@ -1394,13 +1460,24 @@
     var t = U.norm(message);
     var last = (history || []).slice().reverse().find(function (item) { return item.role === 'assistant'; });
     var prev = last && last.context;
-    var game = gameAliases.findIndex(function (re) { return re.test(t); });
+    if (/^(?:привет(?:ик)?|здравствуй(?:те)?|добрый (?:день|вечер)|хай|hello|hi|ку|здарова)[\s!.,?👋]*$/u.test(t))
+      return {ok:true,intent:'greeting',content:'Привет! Во что хотите играть или для каких задач нужен компьютер?',products:[],source:'local'};
+    var game = chatGame(t);
     var follow = prev && !prev.catalog && /^(?:а |давай |лучше |тогда |теперь |поменяй |сделай |пересчитай |можно |хочу )*(?:от |до |за |на |с |без |убери |добавь |бюджет|\d|intel|amd|ryzen|сжо|full hd|qhd|для |офис|игр|стрим|монтаж|рендер|воздуш|подешевле|дешевле|бюджетнее|лям|полтора)/.test(t);
     var explicit = !/как (?:мне )?собрать|(?:потянет|хватит|подойд)/.test(t) && /собер|собрат|какой комп(?:ьютер)? взять|сделай сборк|подбери (?:мне )?(?:компьютер|пк|сборк)|(?:пк|компьютер) (?:за|до|для)/.test(t);
     var target = /\d+\s*(?:фпс|fps)/.test(t) && (game >= 0 || (prev && prev.gameIndex >= 0)) &&
       !/сколько|хватит ли|выдаст ли|будет ли/.test(t);
+    var whole = /вс[её] сразу|целиком|всю сборку|все комплектующие|полную (?:сборку|конфигурацию)|только (?:проц|одн)|весь (?:пк|комп)|все детали/.test(t);
+    if (whole) {
+      var earlier = (history || []).slice().reverse();
+      var saved = earlier.find(function (h) { return h.context && h.context.budget && !h.context.catalog; });
+      var asked = earlier.find(function (h) { return h.role === 'user' && ad.extractBudget(h.content); });
+      prev = saved ? saved.context : asked ? chatPrefs(asked.content) : prev;
+    }
+    if (whole || (game >= 0 && !/сколько|потянет|пойд[её]т|хватит ли|выдаст ли/.test(t) &&
+      (/комп|системник|пк|подбери|собер|хочу играть/.test(t) || ad.extractBudget(t) || (prev && !prev.budget && !prev.catalog)))) explicit = true;
     var repeat = /(?:такой|такую|то же|так же)/.test(t) && explicit;
-    var carry = prev && !prev.catalog && (repeat || target || unlimitedBudget(t) || follow);
+    var carry = prev && !prev.catalog && (whole || repeat || target || unlimitedBudget(t) || follow);
     if (target || unlimitedBudget(t)) explicit = true;
     if (carry && game < 0 && prev.forecast && prev.game >= 0 && target) prev = Object.assign({},prev,{gameIndex:prev.game});
     var answer = !explicit && pcReply(t,prev,game);
@@ -1437,8 +1514,9 @@
 
   ad.askChat = async function (message, history, onText) {
     var local = await localReply(message,history);
+    if (local.intent === 'build' && !local.products.length) return local;
     // Сведения о заказах и аккаунтах остаются в браузере.
-    if (!BS.ai || !BS.ai.configured() || /^(order|promo|contact|hours|payment|delivery|warranty)$/.test(local.intent) ||
+    if (!BS.ai || !BS.ai.configured() || /^(greeting|thanks|order|promo|contact|hours|payment|delivery|warranty)$/.test(local.intent) ||
         /парол|аккаунт|регистрац|sk-or-|@/i.test(message)) return local;
     var fixed = local.intent === 'build' || (local.intent === 'advice' && local.context && local.context.forecast);
     var prompt = fixed ?
@@ -1456,15 +1534,28 @@
     // Готовый расчёт магазина показываем сразу, не дожидаясь модели.
     if (onText && fixed) onText(local.content);
     var res = await BS.ai.chat(messages,{maxTokens:800,temperature:0.25,
-      onText:onText && function (text) { onText(prefix + text); }});
+      onText:onText && function (text) { onText(prefix + ad.cleanChat(text)); }});
     if (!res.ok) return Object.assign(local,{warning:res.message});
     db.track('chat',{label:local.intent,value:res.usage ? res.usage.total_tokens : 0});
-    return Object.assign({},local,{
-        content:prefix + res.content,
-        products:local.products.length ? local.products : ad.productsFromText(res.content,2),
-        source:'ai',
-        model: res.model, ms: res.ms
-    });
+    var explanation = ad.cleanChat(res.content).trim();
+    var products = local.products;
+    var listed = ad.productsFromText(res.content);
+    var bundle = listed.length >= 6 && ad.chatBundle(listed);
+    if (fixed) {
+      // Модель комментирует расчёт, но не меняет список и итог магазина.
+      if (listed.length || /₸|тенге|процессор:|видеокарта:|уточните бюджет|укажите бюджет/i.test(explanation))
+        return local;
+    } else if (bundle) {
+      products = listed;
+      explanation = '**Сборка за ' + U.money(bundle.total) + '**\n' +
+        listed.map(function (p) {return '- ' + p.name + ' — ' + U.money(p.price);}).join('\n');
+      local.context = {budget:bundle.total,total:bundle.total,ids:listed.map(function (p) {return p.id;}),
+        purpose:'gaming',resolution:ad.guessResolution(message,bundle.total),brandPref:'any',cooler:'auto'};
+    } else if (listed.length >= 4 || /(?:полная сборка|полная конфигурация|материнская плата:)/i.test(explanation)) {
+      return Object.assign(local,{products:[],content:'Не удалось проверить все детали. Напишите «Собери ПК до 800к» со своим бюджетом, и я подберу совместимый комплект.'});
+    } else if (listed.length) products = listed;
+    return Object.assign({},local,{content:prefix + explanation,products:products,
+      source:'ai',model:res.model,ms:res.ms});
   };
 
   /* --------------------------- Энергопотребление -------------------------- */

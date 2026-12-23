@@ -63,7 +63,15 @@
         'и статус заказа. Напишите задачу и бюджет — например: «собери ПК для 1440p за 900 000 ₸».', null, true);
     } else {
       chat.history.forEach(function (item) {
-        chat.renderMessage(item.role, item.content, db.productsByIds(item.products || []), true, item.context, item.origin);
+        var products = db.productsByIds(item.products || []);
+        var content = item.content;
+        if (item.role === 'assistant' && /\[\s*id\s*:/i.test(content)) {
+          var listed = BS.advisor.productsFromText(content);
+          if (BS.advisor.chatBundle(listed)) products = listed;
+          else if (listed.length >= 3) products = [];
+          content = BS.advisor.cleanChat(content);
+        }
+        chat.renderMessage(item.role, content, products, true, item.context, item.origin);
       });
     }
     chat.wire();
@@ -72,7 +80,7 @@
   /* ------------------------------ Рендер сообщений ------------------------ */
   chat.productCards = function (products) {
     if (!products || !products.length) return '';
-    var visible = products.slice(0, 2);
+    var visible = BS.advisor.chatBundle(products) ? products : products.slice(0, 2);
     return '<div class="chat-cards">' + visible.map(function (p) {
       var category = db.category(p.categoryId) || {};
       return '<div class="chat-card"><span class="chat-card__icon">' + (category.emoji || '📦') + '</span>' +
@@ -90,7 +98,8 @@
    */
   chat.configuratorBar = function (products) {
     if (!products || !products.length) return '';
-    var mapped = BS.advisor.buildFromProducts(products);
+    var mapped = BS.advisor.chatBundle(products);
+    if (!mapped) return '';
     var parts = Object.keys(mapped.full);
     if (!parts.length) return '';
     var coreCount = Object.keys(mapped.build).length;
@@ -113,7 +122,11 @@
       L.toast('Не удалось определить комплектующие в ответе', 'warn');
       return;
     }
-    var mapped = BS.advisor.buildFromProducts(products);
+    var mapped = BS.advisor.chatBundle(products);
+    if (!mapped || products.length !== ids.split(',').length) {
+      L.toast('Состав изменился. Запросите новую совместимую сборку.', 'warn');
+      return;
+    }
     var stored = {};
     Object.keys(mapped.full).forEach(function (slot) { stored[slot] = mapped.full[slot].id; });
     if (!Object.keys(stored).length) {
@@ -246,8 +259,8 @@
     return BS.advisor.askChat(message, chat.history.slice(0, -1).slice(-MAX_STORED), onText)
       .then(function (result) {
         done();
-        var origin = result.source === 'Чат-бот' ? 'Чат-Бот' :
-          'Чат-бот' + (result.warning ? ' · ' + result.warning : '');
+        var origin = result.source === 'ai' ? 'OpenRouter · ' + BS.ai.shortModel(result.model) :
+          'Подбор ByteStore' + (result.warning ? ' · ' + result.warning : '');
         U.$('[data-chat-status]').textContent = BS.ai.status().label;
         chat.renderMessage('assistant', result.content, result.products, false, result.context, origin);
         if (result.source === 'ai') {

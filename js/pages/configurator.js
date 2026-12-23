@@ -265,14 +265,11 @@
       var self = this;
       var meta = ad.slotMeta(slot) || ad.extraMeta(slot);
       if (!meta) return;
-      var products = ad.pickerCandidates(slot, meta.categoryId);
-      var best = products.filter(function (p) {
-        var trial = Object.assign({}, ui.manual);
-        trial[slot] = p;
-        return !ad.checkCompatibility(trial).errors.some(function (err) {
-          return err.slot !== 'gpu' || !!trial.gpu;
-        });
-      }).sort(function (a, b) {
+      var products = ad.pickerCandidates(slot, meta.categoryId).filter(function (p) {
+        return ad.canInstall(ui.manual,slot,p);
+      });
+      var allowed = new Set(products.map(function (p) { return p.id; }));
+      var best = products.slice().sort(function (a, b) {
         return ad.valueRatio(b, 1) - ad.valueRatio(a, 1);
       })[0];
       var instance = L.modal({
@@ -280,7 +277,7 @@
         size: 'wide',
         html: '<label class="input-icon mb-4">' + BS.icon('search', { size: 16 }) +
           '<input class="input" placeholder="Поиск по названию, бренду или характеристикам" data-picker-search></label>' +
-          '<div class="pick-list" data-picker-list>' + this.pickerRows(products, best) + '</div>',
+          '<div class="pick-list" data-picker-list>' + (products.length ? this.pickerRows(products, best) : '<p>В наличии нет подходящих вариантов. Замените или уберите одну из выбранных деталей.</p>') + '</div>',
         footer: '<button class="btn" data-close>Закрыть</button>'
       });
       var list = instance.el.querySelector('[data-picker-list]');
@@ -288,11 +285,7 @@
       search.addEventListener('input', U.debounce(function () {
         var query = db.query({ q: search.value, category: meta.categoryId, perPage: 50 });
         var rows = query.all.filter(function (product) {
-          if (!db.inStock(product)) return false;
-          if (slot === 'keyboard' || slot === 'mouse' || slot === 'headset') {
-            return (product.specs && product.specs.kind) === slot;
-          }
-          return db.inStock(product);
+          return allowed.has(product.id);
         });
         list.innerHTML = self.pickerRows(rows, best);
       }, 200));
@@ -300,7 +293,10 @@
         var row = e.target.closest('[data-pick]');
         if (!row) return;
         var product = db.product(row.getAttribute('data-pick'));
-        if (!product) return;
+        if (!product || !allowed.has(product.id) || !ad.canInstall(ui.manual,slot,product)) {
+          L.toast('Деталь больше не подходит. Откройте список заново.', 'warn');
+          return;
+        }
         ui.manual[slot] = product;
         self.saveManual();
         instance.close();

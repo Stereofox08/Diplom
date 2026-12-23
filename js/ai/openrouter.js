@@ -84,6 +84,8 @@
     var settings = ai.settings();
     var key = String(settings.apiKey || '').trim();
     if (settings.retryAt > Date.now()) return Promise.resolve(paused(settings.retryAt));
+    if (/^sk-(?!or-)/i.test(key)) return Promise.resolve({ok:false,reason:'no-key',
+      message:'Это ключ другого сервиса. Для OpenRouter нужен ключ с openrouter.ai/keys.'});
     if (!key || !settings.enabled) {
       return Promise.resolve({ ok: false, fallback: true, message: 'API-ключ не задан', reason: 'no-key' });
     }

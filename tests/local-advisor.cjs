@@ -92,5 +92,32 @@ BS.db.productsByIds=ids=>ids.map(id=>products.find(p=>p.id===id));
     assert.match(answer.content,/Dota 2/);
     assert.ok(ad.performance(ad.buildFromProducts(answer.products).full,'1080p').games[4].low>=200);
   }
-  console.log('PASS budget and dialogue');
+  const cpu=products.find(p=>p.id==='cpu-r5-5600');
+  for (const board of ad.candidates('motherboard')) {
+    assert.equal(ad.canInstall({cpu},'motherboard',board),board.specs.socket==='AM4');
+    assert.equal(ad.canInstall({motherboard:board},'cpu',cpu),board.specs.socket==='AM4');
+  }
+  for (const ram of ad.candidates('ram')) {
+    if (ram.specs.type==='DDR5') assert.equal(ad.canInstall({cpu},'ram',ram),false);
+  }
+  BS.db.inStock=p=>p.stock>0;
+  BS.db.productsAll=()=>products;
+  BS.db.track=()=>{};
+  const answer=await ask('Собери комп для майнкрафта до 1 млн на AMD');
+  assert.match(answer.content,/Minecraft Java/);
+  assert.equal(ad.performance(ad.buildFromProducts(answer.products).full,'1440p',true).games.length,48);
+  assert.equal((await ask('А чё ты мне только проц скинул. Ты мне всё сразу скинь')).products.length,8);
+  assert.match((await ask('а сколько FPS в таркове?')).content,/Escape from Tarkov/);
+  let calls=0;
+  const tagged=answer.products.map(p=>'[id: '+p.id+'] '+p.name).join('\n');
+  BS.ai={configured:()=>true,chat:async()=>{ calls++; return {ok:true,content:tagged}; }};
+  ad.chatSystemPrompt=()=> 'test';
+  assert.equal((await ask('Привет')).products.length,0);
+  assert.equal(calls,0);
+  const fromAI=await ask('Что порекомендуешь?');
+  assert.deepEqual(fromAI.products,answer.products);
+  assert.doesNotMatch(fromAI.content,/\[id:/);
+  assert.ok(ad.chatBundle(fromAI.products));
+  assert.equal(ad.chatBundle([cpu,cpu]),null);
+  console.log('PASS budget, picker, game profiles and OpenRouter transfer');
 })().catch(e=>{console.error(e);process.exitCode=1});

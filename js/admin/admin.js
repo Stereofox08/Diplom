@@ -1530,6 +1530,10 @@
         e.preventDefault();
         var data = new FormData(aiForm);
         var apiKey = String(data.get('apiKey') || '').trim();
+        if (/^sk-(?!or-)/i.test(apiKey)) {
+          L.toastError('Укажите ключ с openrouter.ai/keys. Ключ OpenAI сюда не подходит.');
+          return;
+        }
         ui.aiResult = null;
         var changedKey = apiKey !== db.aiSettings().apiKey;
         await db.updateAiSettings({
