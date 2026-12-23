@@ -307,9 +307,14 @@
     if (prefs.needMonitor) kinds.push('monitor');
     if (prefs.needPeripherals) kinds.push('keyboard','mouse');
     if (prefs.needHeadset) kinds.push('headset');
+    var locked = prefs.locked || {};
+    ad.EXTRA_SLOTS.forEach(function (meta) {
+      if (locked[meta.slot] && !kinds.includes(meta.slot)) kinds.push(meta.slot);
+    });
     kinds.forEach(function (kind) {
       var pool = byPrice(ad.pickerCandidates(kind, ad.extraMeta(kind).categoryId));
-      if (kind === 'monitor') pool = pool.filter(function (p) {
+      if (locked[kind]) pool = pool.filter(function (p) {return p.id === locked[kind];});
+      else if (kind === 'monitor') pool = pool.filter(function (p) {
         return String(p.specs.resolution).endsWith(String(height));
       });
       if (!pool.length) throw new Error('extras unavailable');
@@ -361,28 +366,37 @@
     var extras = accessoryOptions(prefs,height,minimum);
     var cheapestExtras = extras[0].cost;
     var maxExtras = extras[extras.length-1].cost;
-    var boards = candidates('motherboard'), memory = candidates('ram');
-    var disks = candidates('storage').filter(function (p) { return capacityGb(p) >= req.storage; });
+    // Сужаем исходный набор до закреплённого товара до расчёта цены и совместимости.
+    var locked = prefs.locked || {};
+    function pool(slot,category) {
+      var available = candidates(category || slot);
+      if (!locked[slot]) return available;
+      var selected = available.find(function (p) {return p.id === locked[slot];});
+      if (!selected) throw new Error('locked unavailable');
+      return [selected];
+    }
+    var boards = pool('motherboard'), memory = pool('ram');
+    var disks = pool('storage').filter(function (p) { return locked.storage || capacityGb(p) >= req.storage; });
     var solid = disks.filter(function (p) { return /^SSD/i.test(p.name); });
     if (solid.length) disks = solid;
-    var cards = candidates('gpu').filter(function (p) { return p.specs.vram >= req.vram; });
-    var coolers = byPrice(candidates('cooling')).filter(function (p) {
-      return prefs.cooler === 'auto' || p.specs.type === prefs.cooler;
+    var cards = pool('gpu').filter(function (p) { return locked.gpu || p.specs.vram >= req.vram; });
+    var coolers = byPrice(pool('cooler','cooling')).filter(function (p) {
+      return locked.cooler || prefs.cooler === 'auto' || p.specs.type === prefs.cooler;
     });
-    var cases = byPrice(candidates('case')), supplies = byPrice(candidates('psu'));
+    var cases = byPrice(pool('case')), supplies = byPrice(pool('psu'));
     var best, cheapest, highest;
     var fpsCache = new Map();
-    for (var cpu of candidates('cpu')) {
-      if (prefs.brandPref !== 'any' && cpu.brand.toLowerCase() !== prefs.brandPref) continue;
+    for (var cpu of pool('cpu')) {
+      if (!locked.cpu && prefs.brandPref !== 'any' && cpu.brand.toLowerCase() !== prefs.brandPref) continue;
       for (var board of boards) {
         if (cpu.specs.socket !== board.specs.socket) continue;
-        for (var gpu of (office && cpu.specs.igpu ? [null] : cards)) {
+        for (var gpu of (office && cpu.specs.igpu && !locked.gpu ? [null] : cards)) {
           var base = {cpu:cpu, motherboard:board};
           if (gpu) base.gpu = gpu;
           var bases = [], lowestCost = Infinity;
           for (var cooler of coolers) {
             if (!cooler.specs.sockets.includes(cpu.specs.socket) ||
-                cooler.specs.tdpRating < cpu.specs.tdp * (cpu.specs.unlocked ? 1.2 : 1.05)) continue;
+                cooler.specs.tdpRating < cpu.specs.tdp * (locked.cooler ? 1 : cpu.specs.unlocked ? 1.2 : 1.05)) continue;
             base.cooler = cooler;
             var power = ad.power(base);
             for (var box of cases) {
@@ -404,7 +418,7 @@
           if (!bases.length) continue;
           bases.sort(function (a,b) { return a.cost-b.cost; });
           for (var ram of memory) {
-            if (ram.specs.capacity < req.ram || ram.specs.type !== board.specs.ramType ||
+            if ((!locked.ram && ram.specs.capacity < req.ram) || ram.specs.type !== board.specs.ramType ||
                 ram.specs.capacity > board.specs.maxRam || ram.specs.modules > board.specs.ramSlots) continue;
             for (var disk of disks) {
               if (/M\.2/i.test(disk.specs.formFactor) && !board.specs.m2) continue;
@@ -783,7 +797,7 @@
       };
     }
     /* Конфигуратор запрашивает мгновенный детерминированный подбор без ожидания сети. */
-    if (options && options.fast) return Promise.resolve(localResult());
+    if ((options && options.fast) || (prefs.locked && Object.keys(prefs.locked).length)) return Promise.resolve(localResult());
     if (!BS.ai.configured()) return Promise.resolve(localResult(BS.ai.status().label));
     return BS.ai.chat([
       { role: 'system', content: BUILD_SYSTEM_PROMPT },

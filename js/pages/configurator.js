@@ -9,6 +9,14 @@
   var U = BS.util, db = BS.db, C = BS.cards, L = BS.layout, ad = BS.advisor;
   var pages = (BS.pages = BS.pages || {});
   var MANUAL_KEY = 'manual-build';
+  var LOCK_KEY = 'manual-locked';
+
+  function lockButton(slot) {
+    var active = !!ui.locked[slot];
+    return ' <button type="button" class="cfg-lock" data-cfg-lock="' + slot + '" aria-pressed="' + active +
+      '" title="' + (active ? 'Разрешить замену при подборе' : 'Оставить при подборе') + '">' +
+      (active ? 'Закреплено' : 'Закрепить') + '</button>';
+  }
 
   var ui = {
     prefs: {
@@ -19,6 +27,7 @@
     previous: null,
     note: '',
     manual: {},
+    locked: {},
     loading: false
   };
 
@@ -28,6 +37,12 @@
       if (!root) return;
       this.root = root;
       ui.manual = this.resolveBuild(U.storage.get(MANUAL_KEY, {}) || {});
+      var saved = U.storage.get(LOCK_KEY, null);
+      // В старых незаконченных сборках считаем уже выбранные детали ручными.
+      Object.keys(ui.manual).forEach(function (slot) {
+        var id = ui.manual[slot].id;
+        if (saved ? saved[slot] === id : !ad.buildIsComplete(ui.manual)) ui.locked[slot] = id;
+      });
       var params = U.qsAll();
       var transfer = params.from === 'home' && U.storage.get('cfg-transfer', null);
       ui.prefs = Object.assign(ui.prefs, transfer ? transfer.prefs : U.storage.get('cfg-prefs', {}));
@@ -37,7 +52,8 @@
         var proposed = this.resolveBuild(transfer.ids);
         if (ad.buildIsComplete(proposed) && ad.checkCompatibility(proposed).ok &&
             ad.buildTotal(proposed) <= ui.prefs.budget && Object.values(proposed).every(function (p) { return db.inStock(p); })) {
-          ui.previous = ui.manual;
+          ui.previous = {build:ui.manual,locked:Object.assign({},ui.locked)};
+          ui.locked = {};
           ui.manual = proposed;
           this.saveManual(true);
           ui.note = 'Сборка с главной страницы перенесена. Можно заменить любую деталь.';
@@ -137,7 +153,7 @@
         '<div class="btn-group mt-5">' +
         '<button class="btn btn--primary btn--lg" data-cfg-run' + (ui.loading ? ' disabled' : '') + '>' +
         BS.icon('sparkles', { size: 18 }) + 'Подобрать сборку</button>' +
-        '</div><p class="muted small">Заполним поля сборки. Любую деталь можно заменить вручную.</p></div>';
+        '</div><p class="muted small">Выбранные вручную детали закрепляются автоматически. Они входят в бюджет и сохраняются даже при смене настроек.</p></div>';
       C.wireBudget(host,p,function () {
         ui.note = '';
         var note = U.$('#cfgManual .cfg-note:not(.cfg-error)');
@@ -167,7 +183,7 @@
         });
         return '<div class="slot' + (product ? ' is-filled' : '') + (hasError ? ' is-error' : '') + '">' +
           '<span class="slot__icon">' + (product ? BS.art(product) : BS.icon(meta.icon, {size:24})) + '</span>' +
-          '<span><span class="slot__label">' + U.esc(meta.label) + (meta.required ? ' *' : '') + '</span>' +
+          '<span><span class="slot__label">' + U.esc(meta.label) + (meta.required ? ' *' : '') + (product ? lockButton(meta.slot) : '') + '</span>' +
           (product
             ? '<span class="slot__name">' + U.esc(product.name) + '</span><div class="muted small">' +
               U.esc((product.key || []).join(' · ')) + '</div>'
@@ -186,7 +202,7 @@
         var extra = ui.manual[meta.slot];
         return '<div class="slot' + (extra ? ' is-filled' : '') + '">' +
           '<span class="slot__icon">' + (extra ? BS.art(extra) : BS.icon(meta.icon, {size:24})) + '</span>' +
-          '<span><span class="slot__label">' + U.esc(meta.label) + '</span>' +
+          '<span><span class="slot__label">' + U.esc(meta.label) + (extra ? lockButton(meta.slot) : '') + '</span>' +
           (extra
             ? '<span class="slot__name">' + U.esc(extra.name) + '</span><div class="muted small">' +
               U.esc((extra.key || []).join(' · ')) + '</div>'
@@ -298,6 +314,7 @@
           return;
         }
         ui.manual[slot] = product;
+        ui.locked[slot] = product.id;
         self.saveManual();
         instance.close();
         self.renderManual();
@@ -333,6 +350,7 @@
       var ids = {};
       Object.keys(ui.manual).forEach(function (slot) { ids[slot] = ui.manual[slot].id; });
       U.storage.set(MANUAL_KEY, ids);
+      U.storage.set(LOCK_KEY, ui.locked);
     },
 
     /** Добавление всей сборки в корзину. */
@@ -359,9 +377,13 @@
       this.root.inert = true;
       U.$('[data-cfg-run]').textContent = 'Подбираем детали…';
       Promise.resolve().then(function () {
-        return ad.aiBuild(Object.assign({}, ui.prefs), { fast: true });
+        return ad.aiBuild(Object.assign({}, ui.prefs, {locked:Object.assign({},ui.locked)}), { fast: true });
       }).then(function (result) {
         if (!result.check.ok || !ad.buildIsComplete(result.build)) throw new Error('incomplete');
+        if (Object.keys(ui.locked).some(function (slot) {
+          var part = ad.buildValue(result.build,slot);
+          return !part || part.id !== ui.locked[slot];
+        })) throw new Error('locked mismatch');
         if (result.total < ui.prefs.minBudget) {
           ui.note = 'В этом диапазоне нет подходящего комплекта. Попробуйте снизить нижнюю границу до ' +
             U.money(result.total) + ' или изменить параметры. Состав оставлен без изменений.';
@@ -372,18 +394,21 @@
             U.money(result.total - ui.prefs.budget) + '. Состав оставлен без изменений.';
           return;
         }
-        ui.previous = ui.manual;
+        ui.previous = {build:ui.manual,locked:Object.assign({},ui.locked)};
         ui.manual = {};
         Object.keys(result.build).forEach(function (key) {
           ui.manual[key === 'pcCase' ? 'case' : key] = result.build[key];
         });
         self.saveManual(true);
-        ui.note = result.reasons.join(' ');
+        var count = Object.keys(ui.locked).length;
+        ui.note = (count ? 'Закреплённых позиций сохранено: ' + count + '. ' : '') + result.reasons.join(' ');
         if (db.state && Array.isArray(db.state.events)) {
           db.track('ai_build', { label: ui.prefs.purpose + '/' + ui.prefs.resolution, value: result.total });
         }
       }).catch(function () {
-        ui.note = 'Нет полной совместимой сборки в наличии. Попробуйте другой бренд, охлаждение или набор устройств.';
+        ui.note = Object.keys(ui.locked).length ?
+          'С закреплёнными деталями не удалось подобрать совместимый комплект. Измените параметры или нажмите «Закреплено», чтобы разрешить замену. Состав сохранён.' :
+          'Нет полной совместимой сборки в наличии. Попробуйте другой бренд, охлаждение или набор устройств.';
       }).finally(function () {
         ui.loading = false;
         self.root.inert = false;
@@ -424,7 +449,17 @@
 
       root.addEventListener('click', function (e) {
         if (e.target.closest('[data-cfg-undo]') && ui.previous) {
-          ui.manual = ui.previous;
+          ui.manual = ui.previous.build;
+          ui.locked = ui.previous.locked;
+          self.saveManual();
+          self.renderManual();
+          return;
+        }
+        var lock = e.target.closest('[data-cfg-lock]');
+        if (lock) {
+          var key = lock.getAttribute('data-cfg-lock');
+          if (ui.locked[key]) delete ui.locked[key];
+          else ui.locked[key] = ui.manual[key].id;
           self.saveManual();
           self.renderManual();
           return;
@@ -451,6 +486,7 @@
         if (slotButton) { self.openPicker(slotButton.getAttribute('data-cfg-slot')); return; }
         var removeSlot = e.target.closest('[data-cfg-slot-remove]');
         if (removeSlot) {
+          delete ui.locked[removeSlot.getAttribute('data-cfg-slot-remove')];
           delete ui.manual[removeSlot.getAttribute('data-cfg-slot-remove')];
           self.saveManual();
           self.renderManual();
@@ -459,6 +495,7 @@
         if (e.target.closest('[data-cfg-manual-add]')) { self.addBuildToCart(ui.manual); return; }
         if (e.target.closest('[data-cfg-manual-clear]')) {
           ui.manual = {};
+          ui.locked = {};
           self.saveManual();
           self.renderManual();
           L.toast('Сборка очищена', 'info');

@@ -147,6 +147,7 @@
       stored = Object.assign({},U.storage.get('manual-build',{}),stored);
     }
     U.storage.set('manual-build', stored);
+    U.storage.set('manual-locked', {});
     U.storage.set('manual-build-meta', {
       at: Date.now(),
       from: 'chat',

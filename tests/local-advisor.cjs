@@ -59,6 +59,19 @@ for (const [text,value] of [['8 лямов',8000000],['1,5 ляма',1500000],['
 const high = ad.localBuild({minBudget:4000000,budget:ad.budgetCeiling(),purpose:'gaming',resolution:'4K',
   needMonitor:true,needHeadset:true,needPeripherals:true});
 assert.ok(high.total>=4000000 && high.total<=ad.budgetCeiling() && high.check.ok);
+const pinned={cpu:'cpu-r5-5600',gpu:'gpu-rtx4060'};
+for (const purpose of ['gaming','office','render']) {
+  const r=ad.localBuild({purpose,budget:1300000,brandPref:'intel',locked:pinned});
+  assert.equal(r.build.cpu.id,pinned.cpu);
+  assert.equal(r.build.gpu.id,pinned.gpu);
+  assert.ok(r.check.ok && r.total<=1300000 && r.total===ad.buildTotal(r.build));
+}
+const allPins=Object.fromEntries(Object.entries(high.build).map(([k,p])=>[k==='pcCase'?'case':k,p.id]));
+const held=ad.localBuild({budget:ad.budgetCeiling(),locked:allPins});
+assert.equal(held.total,high.total);
+for(const [slot,id] of Object.entries(allPins)) assert.equal(ad.buildValue(held.build,slot).id,id);
+assert.throws(()=>ad.localBuild({locked:{gpu:'no-such-card'}}));
+console.log('PASS pinned components and accessories');
 BS.db.productsByIds=ids=>ids.map(id=>products.find(p=>p.id===id));
 (async()=>{
   let history=[];
