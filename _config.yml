@@ -1,0 +1,15 @@
+exclude:
+  - macos-admin
+  - windows-admin
+  - android-store
+  - android-admin
+  - supabase
+  - tests
+  - docs
+  - README.md
+  - .vscode
+  - design
+  - DESIGN.md
+  - UX-CONTRACT.md
+  - premium-ui.json
+  - premium-audit.json

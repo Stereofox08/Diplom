@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Регистрация — ByteStore</title>
+  <meta name="description" content="Создайте локальный аккаунт ByteStore по логину и паролю.">
+  <meta name="theme-color" content="#F5F3FA">
+  <link rel="icon" href="brand-icon.svg?v=20261025b">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css?v=20261025-shared">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <link rel="stylesheet" href="css/storefront.css?v=20261025-layout">
+  <link rel="preload" href="css/fonts/Inter.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="css/fonts/Manrope.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="css/brand-tokens.css?v=20261025b">
+  <link rel="stylesheet" href="css/brand-system.css?v=20261025b">
+  <link rel="stylesheet" href="css/shop.css?v=shop4">
+</head>
+<body data-page="register">
+  <a class="visually-hidden" href="#pageContent">Перейти к содержимому</a>
+  <div id="bs-topbar"></div>
+  <div id="bs-header"></div>
+  <main id="pageContent"></main>
+  <div id="bs-chat"></div>
+  <div id="bs-footer"></div>
+  <div id="bs-overlays"></div>
+  <noscript>
+    <div class="container section">
+      <div class="alert alert--warn"><span class="alert__icon">⚠️</span><div class="alert__body">
+        <strong>Нужен JavaScript</strong><p>Для работы магазина, ИИ-конфигуратора и корзины включите JavaScript в браузере.</p>
+      </div></div>
+    </div>
+  </noscript>
+
+  <!-- Ядро приложения -->
+  <script src="js/core/util.js?v=shop4"></script>
+  <script src="js/core/icons.js?v=shop4"></script>
+  <script src="js/core/icons-extra.js?v=shop4"></script>
+  <script src="js/core/art.js?v=shop4"></script>
+  <script src="js/data/seed.js?v=shop4"></script>
+  <script src="js/core/store.js?v=shop4"></script>
+  <script src="js/core/auth.js?v=shop5"></script>
+  <!-- Искусственный интеллект -->
+  <script src="js/ai/openrouter.js?v=router6"></script>
+  <script src="js/ai/advisor.js?v=router6"></script>
+  <!-- Интерфейс витрины -->
+  <script src="js/ui/cards.js?v=shop4"></script>
+  <script src="js/ui/layout.js?v=shop4"></script>
+  <script src="js/ui/chat.js?v=router6"></script>
+  <!-- Модули страниц -->
+  <script src="js/pages/home.js?v=shop4"></script>
+  <script src="js/pages/catalog.js?v=shop4"></script>
+  <script src="js/pages/product.js?v=shop4"></script>
+  <script src="js/pages/cart.js?v=shop4"></script>
+  <script src="js/pages/configurator.js?v=shop4"></script>
+  <script src="js/pages/favorites.js?v=shop4"></script>
+  <script src="js/pages/auth.js?v=shop5"></script>
+  <script src="js/pages/account.js?v=shop4"></script>
+  <!-- Запуск -->
+  <script src="js/app.js?v=shop4"></script>
+</body>
+</html>

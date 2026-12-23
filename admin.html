@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ByteStore Admin — панель администратора магазина</title>
+  <meta name="description" content="Панель администратора ByteStore: дашборд продаж, управление товарами и категориями, модерация отзывов, заказы, клиенты и настройки ИИ.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#F5F3FA">
+  <link rel="icon" href="brand-icon.svg?v=20261025b">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css?v=20261025-shared">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/admin.css?v=20261025-shared">
+  <link rel="stylesheet" href="css/responsive.css">
+  <link rel="preload" href="css/fonts/Inter.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="css/fonts/Manrope.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="css/brand-tokens.css?v=20261025b">
+  <link rel="stylesheet" href="css/brand-system.css?v=20261025b">
+</head>
+<body data-page="admin">
+  <div id="adminRoot"></div>
+  <div id="toastStack" class="toast-stack"></div>
+  <div id="bs-overlays"></div>
+  <noscript>
+    <div class="gate">
+      <div class="card gate__card">
+        <h3>Нужен JavaScript</h3>
+        <p class="muted">Панель администратора ByteStore работает на JavaScript. Включите его в браузере, чтобы
+          получить доступ к дашборду, товарам, заказам и модерации отзывов.</p>
+      </div>
+    </div>
+  </noscript>
+
+  <!-- Ядро -->
+  <script src="js/core/util.js?v=shop4"></script>
+  <script src="js/core/icons.js?v=shop4"></script>
+  <script src="js/core/icons-extra.js?v=shop4"></script>
+  <script src="js/core/art.js?v=shop4"></script>
+  <script src="js/data/seed.js?v=shop4"></script>
+  <script src="js/core/store.js?v=shop4"></script>
+  <script src="js/core/auth.js?v=shop4"></script>
+  <!-- ИИ -->
+  <script src="js/ai/openrouter.js?v=router6"></script>
+  <script src="js/ai/advisor.js?v=router6"></script>
+  <!-- Интерфейс и графики -->
+  <script src="js/ui/cards.js?v=shop4"></script>
+  <script src="js/ui/layout.js?v=shop4"></script>
+  <script src="js/admin/charts.js?v=shop4"></script>
+  <script src="js/admin/admin.js?v=router6"></script>
+  <!-- Запуск -->
+  <script src="js/app.js?v=shop4"></script>
+</body>
+</html>

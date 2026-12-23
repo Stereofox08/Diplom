@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 300">
+  <defs>
+    <linearGradient id="glass" x2="1" y2="1">
+      <stop stop-color="#36466c"/><stop offset=".5" stop-color="#1c2950"/><stop offset="1" stop-color="#0c1428"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".7" y2="1">
+      <stop stop-color="#abffee"/><stop offset=".48" stop-color="#76baff"/><stop offset="1" stop-color="#735aff"/>
+    </linearGradient>
+    <pattern id="vent" width="5" height="5" patternUnits="userSpaceOnUse">
+      <circle r="1.35" cx="2" cy="2" fill="#101727"/>
+    </pattern>
+    <path id="blade" d="M-6 -6Q-8 -25 10 -26Q21 -22 21 -14Q6 -16 5 -3Z" fill="#445887"/>
+    <g id="fan">
+      <circle r="33" fill="#0b1021" stroke="#455071"/>
+      <circle r="29" fill="#1a2644" stroke="url(#edge)" stroke-width="4"/>
+      <use xlink:href="#blade"/><use xlink:href="#blade" transform="rotate(60)"/>
+      <use xlink:href="#blade" transform="rotate(120)"/><use xlink:href="#blade" transform="rotate(180)"/>
+      <use xlink:href="#blade" transform="rotate(240)"/><use xlink:href="#blade" transform="rotate(300)"/>
+      <circle r="8" fill="#131c35" stroke="#768bba"/>
+    </g>
+  </defs>
+  <path d="M52 223l194 63 155-51-190-53z" fill="#61759f" opacity=".14"/>
+  <path d="M126 225l148 47 79-31v-13l-227-19z" fill="#0c1224"/>
+  <g transform="matrix(1 .3 0 1 111 39)">
+    <rect width="163" height="188" rx="3" fill="#11192b"/>
+    <rect x="6" y="6" width="151" height="176" rx="2" fill="url(#glass)" stroke="#58678a"/>
+    <path d="M18 17H129V110H18Z" fill="#10192c" stroke="#51628c"/>
+    <use xlink:href="#fan" transform="translate(42 49) scale(.69)"/>
+    <rect x="72" y="32" width="36" height="36" rx="5" fill="#293959" stroke="#6677a2"/>
+    <circle cx="90" cy="50" r="13" fill="#111c31" stroke="url(#edge)" stroke-width="3"/>
+    <path d="M117 24v53m7-53v53" stroke="url(#edge)" stroke-width="4"/>
+    <path d="M89 37Q90 6 145 18M81 38Q76 0 144 12" stroke="#526489" stroke-width="4" fill="none"/>
+    <rect x="13" y="87" width="130" height="24" rx="2" fill="#121b2c" stroke="#697ca2"/>
+    <path d="M17 92h90l8 8h23" fill="none" stroke="url(#edge)" stroke-width="3"/>
+    <path d="M12 137H151V176H12Z" fill="#121b2d"/>
+    <path d="M18 142H89V171H18Z" fill="url(#vent)" stroke="#394765"/>
+    <path d="M6 6H98L6 163Z" fill="#d3eeff" opacity=".07"/>
+    <path d="M153 7V178" stroke="#789fff" stroke-width="2"/>
+  </g>
+  <path d="M111 40l93-29 163 48-93 30z" fill="#414f6c"/>
+  <path d="M132 39l70-21 126 37-70 22z" fill="url(#vent)"/>
+  <path d="M266 81l93-29" stroke="#7989a8" opacity=".5"/>
+  <g transform="matrix(1 -.32 0 .86 274 89)">
+    <rect width="93" height="218" rx="2" fill="#101728"/>
+    <rect x="6" y="5" width="81" height="208" rx="2" fill="#222e48"/>
+    <use xlink:href="#fan" x="46" y="42"/><use xlink:href="#fan" x="46" y="109"/><use xlink:href="#fan" x="46" y="176"/>
+    <rect x="6" y="5" width="81" height="208" fill="url(#vent)" opacity=".44"/>
+    <path d="M3 6v205" stroke="#65799f"/>
+  </g>
+</svg>
